@@ -10,7 +10,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta http-equiv="Cache-Control" content="max-age=3600">
 <meta name="description" content="神码再现 · 杀码助手，支持频次分析、实时开奖、历史查询">
-<title>神码再现 v3.7.9 · 融合增强版</title>
+<title>神码再现 v3.7.11 · 融合增强版</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <!-- Tailwind Play CDN 为 JIT 编译器，动态生成CSS，无法使用固定SRI -->
 <script src="https://cdn.tailwindcss.com"></script>
@@ -281,7 +281,9 @@ body {
   height: 2px;
   margin: 12px 0;
   border-radius: 9999px;
-  background-image: linear-gradient(to right, transparent, #00ffea, transparent);
+  /* 关键修复：不使用 var() 且加 !important，防止后面的 .bg-gradient-to-r 兜底规则
+     在旧 WebView（不支持 CSS 变量）或变量缺失时把线条覆盖为 none */
+  background-image: linear-gradient(to right, rgba(0,255,234,0), #00ffea 50%, rgba(0,255,234,0)) !important;
 }
 .kill-line::before, .kill-line::after {
   content: '\2702';
@@ -1972,7 +1974,7 @@ body {
       for (const f of freqs) {
         if (!killDrawn && f <= (adjustedTotal / unique)) {
           const killLine = document.createElement('div');
-          killLine.className = "kill-line relative h-0.5 bg-gradient-to-r from-transparent via-[#00ffea] to-transparent my-3 rounded-full";
+          killLine.className = "kill-line relative h-0.5 my-3 rounded-full";
           fragment.appendChild(killLine);
           killDrawn = true;
         }
@@ -2036,7 +2038,7 @@ body {
         if (zeroCountNumbers.length > 0) {
           if (!killDrawn) {
             const killLine = document.createElement('div');
-            killLine.className = "kill-line relative h-0.5 bg-gradient-to-r from-transparent via-[#00ffea] to-transparent my-3 rounded-full";
+            killLine.className = "kill-line relative h-0.5 my-3 rounded-full";
             fragment.appendChild(killLine);
           }
 
@@ -2877,7 +2879,7 @@ body {
         if (t.autoRefreshTimer) clearInterval(t.autoRefreshTimer);
         if (t.regularPollTimer) clearInterval(t.regularPollTimer);
       });
-      if (window.__DEBUG__) console.log("%c✅ 神码再现 v3.7.9 融合增强版已加载", "color:#00ffea;font-weight:bold");
+      if (window.__DEBUG__) console.log("%c✅ 神码再现 v3.7.11 融合增强版已加载", "color:#00ffea;font-weight:bold");
     } catch (e) { console.error("初始化失败:", e); }
     // 无论 try 块是否出错，启动画面必定执行
     initSplashScreen();
