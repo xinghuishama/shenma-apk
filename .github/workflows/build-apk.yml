@@ -54,5 +54,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
-          name: ShenmaAPP-v3.7.10-release
+          name: ShenmaAPP-v3.7.11-release
           path: shenma-release.apk
