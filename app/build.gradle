@@ -10,8 +10,8 @@ android {
         applicationId "com.xinghuishama.shenma"
         minSdk 21
         targetSdk 34
-        versionCode 30711
-        versionName "3.7.11"
+        versionCode 30712
+        versionName "3.7.12"
     }
     buildTypes {
         debug {
