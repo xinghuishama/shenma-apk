@@ -10,7 +10,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta http-equiv="Cache-Control" content="max-age=3600">
 <meta name="description" content="神码再现 · 杀码助手，支持频次分析、实时开奖、历史查询">
-<title>神码再现 v3.7.12 · 融合增强版</title>
+<title>神码再现 v3.7.11 · 融合增强版</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <!-- Tailwind Play CDN 为 JIT 编译器，动态生成CSS，无法使用固定SRI -->
 <script src="https://cdn.tailwindcss.com"></script>
@@ -281,16 +281,9 @@ body {
   height: 2px;
   margin: 12px 0;
   border-radius: 9999px;
-  /* 关键修复：不使用 var()、多 stop 平滑渐变且加 !important，防止后面的
-     .bg-gradient-to-r 兜底规则在旧 WebView 或变量缺失时把线条覆盖为 none */
-  background-image: linear-gradient(to right,
-    rgba(0,255,234,0) 0%,
-    rgba(0,255,234,0.25) 18%,
-    rgba(0,255,234,0.7) 38%,
-    #00ffea 50%,
-    rgba(0,255,234,0.7) 62%,
-    rgba(0,255,234,0.25) 82%,
-    rgba(0,255,234,0) 100%) !important;
+  /* 关键修复：不使用 var() 且加 !important，防止后面的 .bg-gradient-to-r 兜底规则
+     在旧 WebView（不支持 CSS 变量）或变量缺失时把线条覆盖为 none */
+  background-image: linear-gradient(to right, rgba(0,255,234,0), #00ffea 50%, rgba(0,255,234,0)) !important;
 }
 .kill-line::before, .kill-line::after {
   content: '\2702';
@@ -2135,6 +2128,7 @@ body {
     return "green";
   }
   const COLOR_CLASS_MAP = { red: "ball-red", green: "ball-green", blue: "ball-blue" };
+  const WX_CLASS_MAP = { "金": "wx-gold", "木": "wx-wood", "水": "wx-water", "火": "wx-fire", "土": "wx-earth" };
   function getColorClass(color, isGray) {
     if (isGray) return "ball-gray";
     return COLOR_CLASS_MAP[color] || "ball-blue";
@@ -2153,6 +2147,7 @@ body {
 
   // ========== 开奖相关变量 ==========
   let lastLotteryPeriod = "", isCurrentDrawComplete = false, isFetchingLottery = false;
+  let lastDrawnCount = -1; // 已开出号码个数（用于判断是否需要重建球位 DOM）
   let fetchSeq = 0;
   let countdownTimer = null;
   let autoRefreshTimer = null;
@@ -2273,59 +2268,64 @@ body {
   }
 
   // ======================== 号码球数字滚动动画（摇奖机效果） ========================
+  // 已开出的号码定格不再变化；仅"待开的下一个号码球"持续随机滚动，
+  // 滚动过程中波色/生肖/五行与当前随机号码实时对应
+  function stopRoll() {
+    if (_rollTimer) { clearInterval(_rollTimer); _rollTimer = null; }
+  }
+
+  // 更新滚动中待开球的号码，并同步波色、生肖、五行
+  function updateRollingBall(ball, num) {
+    const colorKey = getBallColor(num);
+    ball.className = "result-ball result-ball-" + colorKey;
+    ball.dataset.finalNum = "";
+    const textNode = ball.childNodes[0];
+    if (textNode && textNode.nodeType === 3 /* Node.TEXT_NODE */) {
+      textNode.textContent = String(num).padStart(2, "0");
+    }
+    const meta = ball.querySelector(".result-ball-meta");
+    if (meta) {
+      const zodiac = (numProps[num] && numProps[num].shengXiao) || "";
+      const wx = getFive(num, CURRENT_YEAR) || "?";
+      meta.innerHTML = escapeHtml(zodiac) + '<span class="' + escapeHtml(WX_CLASS_MAP[wx] || "") + '">' + escapeHtml(wx) + "</span>";
+    }
+  }
+
   function rollBallNumbers(duration) {
-    if (_rollTimer) return; // 防重入：避免连续点击导致多个定时器叠加
+    stopRoll(); // 先停掉旧滚动，避免连续触发叠加
 
     const ballItems = DOM.lotteryBalls.querySelectorAll('.result-ball');
     if (ballItems.length === 0) return;
 
-    // 先停掉球的入场动画，让球静止可见
-    ballItems.forEach(function(ball) {
+    // 已开出的球：定格最终号码，逐个弹跳入场，之后不再变化
+    ballItems.forEach(function(ball, idx) {
+      if (ball.dataset.placeholder === "1") return; // 占位球保持暗淡，不参与
       ball.style.animation = 'none';
       ball.style.opacity = '1';
       ball.style.transform = 'scale(1) rotate(0deg)';
-    });
-
-    // 用 setInterval（每 60ms）让每个球的数字在 01-49 之间快速随机滚动
-    const rollInterval = setInterval(function() {
-      ballItems.forEach(function(ball) {
-        const randomNum = Math.floor(Math.random() * 49) + 1;
-        // 只更新数字文本节点（第一个子节点），保留 meta 信息
+      const finalNum = ball.dataset.finalNum;
+      if (finalNum) {
         const textNode = ball.childNodes[0];
         if (textNode && textNode.nodeType === 3 /* Node.TEXT_NODE */) {
-          textNode.textContent = String(randomNum).padStart(2, '0');
+          textNode.textContent = finalNum;
         }
-      });
-    }, ROLL_INTERVAL_MS);
-
-    _rollTimer = rollInterval;
-
-    // duration（900ms）后停止滚动，定格到最终数字
-    setTimeout(function() {
-      clearInterval(rollInterval);
-      _rollTimer = null;
-
-      // 恢复每个球的最终数字
-      ballItems.forEach(function(ball) {
-        const finalNum = ball.dataset.finalNum;
-        if (finalNum) {
-          const textNode = ball.childNodes[0];
-          if (textNode && textNode.nodeType === 3 /* Node.TEXT_NODE */) {
-            textNode.textContent = finalNum;
-          }
-        }
-      });
-
+      }
       // 逐个触发 ballAppear 弹跳入场动画（间隔 80ms）
-      ballItems.forEach(function(ball, idx) {
-        setTimeout(function() {
-          // 强制重排以重新触发动画
-          ball.style.animation = '';
-          void ball.offsetHeight;
-          ball.style.animation = 'ballAppear 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards';
-        }, idx * BALL_STAGGER_MS);
-      });
-    }, duration);
+      setTimeout(function() {
+        // 强制重排以重新触发动画
+        ball.style.animation = '';
+        void ball.offsetHeight;
+        ball.style.animation = 'ballAppear 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards';
+      }, idx * BALL_STAGGER_MS);
+    });
+
+    // 待开的下一个号码球：持续随机滚动（每 60ms），直到新数据重建 DOM
+    const pendingBall = DOM.lotteryBalls.querySelector('.result-ball[data-pending="1"]');
+    if (!pendingBall) return;
+
+    _rollTimer = setInterval(function() {
+      updateRollingBall(pendingBall, Math.floor(Math.random() * 49) + 1);
+    }, ROLL_INTERVAL_MS);
   }
 
   function renderLottery(item) {
@@ -2347,22 +2347,19 @@ body {
       const waveVal = idx < wavesRaw.length ? wavesRaw[idx] : "";
       return normalizeWaveToColor(waveVal, num);
     });
-    const zodiacs = codes.map(c => {
-      const n = parseInt(c, 10);
-      if (isNaN(n) || n < 1 || n > 49) return "";
-      return (numProps[n] && numProps[n].shengXiao) || "";
-    });
-    const wxClassMap = { "金": "wx-gold", "木": "wx-wood", "水": "wx-water", "火": "wx-fire", "土": "wx-earth" };
     const lotteryYear = getBeijingDate().getFullYear();
+    const drawnCount = Math.min(codes.length, 7); // 已开出的号码个数（0~7）
 
-    // 缓存命中路径：期号相同且球数相同 → 不重建 DOM，直接触发滚动动画
+    // 缓存命中路径：期号相同、已开出个数相同且 7 个球位已渲染 → 不重建 DOM
     const existingBalls = DOM.lotteryBalls ? DOM.lotteryBalls.querySelectorAll('.result-ball').length : 0;
-    if (lastLotteryPeriod === item.expect && existingBalls === codes.length && existingBalls > 0) {
-      rollBallNumbers(ROLL_DURATION_MS);
+    if (lastLotteryPeriod === item.expect && lastDrawnCount === drawnCount && existingBalls === 7) {
+      // 滚动未进行时补启动（轮询期间保持待开球持续滚动）
+      if (!_rollTimer) rollBallNumbers(ROLL_DURATION_MS);
       return;
     }
+    lastDrawnCount = drawnCount;
 
-    // 新期号或球数变化：重建 DOM
+    // 新期号或开出个数变化：重建 DOM
     if (lastLotteryPeriod !== item.expect) {
       lastLotteryPeriod = item.expect;
       isCurrentDrawComplete = false;
@@ -2370,50 +2367,78 @@ body {
 
     const container = DOM.lotteryBalls;
     if (!container) return;
+    stopRoll(); // 重建前先停掉旧滚动，避免定时器泄漏
     container.className = "result-balls-row";
     container.innerHTML = "";
 
-    // helper：创建一个球，初始状态无动画、静止可见，保存最终数字到 data-final-num
-    function createBall(num, colorClass, zodiac, wx, idx) {
+    // helper：创建号码球。已开出的球固定最终号码；
+    // 待开球带 data-pending 标记（滚动动画接管）；更靠后的球位为暗淡占位球
+    function createBall(num, colorKey, zodiac, wx, idx, pending, placeholder) {
       const div = document.createElement("div");
       div.className = "result-ball-item";
       const ball = document.createElement("div");
-      ball.className = "result-ball " + colorClass;
+      ball.className = "result-ball result-ball-" + colorKey;
       // 初始状态：无入场动画，静止可见
       ball.style.animation = "none";
       ball.style.opacity = "1";
       ball.style.transform = "scale(1)";
-      ball.dataset.finalNum = codes[idx].padStart(2, "0");
+      if (pending) {
+        ball.dataset.pending = "1";
+        ball.dataset.finalNum = "";
+      } else if (placeholder) {
+        ball.dataset.placeholder = "1";
+        ball.dataset.finalNum = "";
+        ball.style.opacity = "0.15";
+      } else {
+        ball.dataset.finalNum = codes[idx].padStart(2, "0");
+      }
       // 数字文本节点（第一个子节点）
-      ball.appendChild(document.createTextNode(codes[idx].padStart(2, "0")));
-      // meta 信息
+      ball.appendChild(document.createTextNode(String(num).padStart(2, "0")));
+      // meta 信息（生肖 + 五行）
       const meta = document.createElement("div");
       meta.className = "result-ball-meta";
-      meta.innerHTML = escapeHtml(zodiac) + '<span class="' + escapeHtml(wxClassMap[wx] || "") + '">' + escapeHtml(wx) + '</span>';
+      meta.innerHTML = escapeHtml(zodiac) + '<span class="' + escapeHtml(WX_CLASS_MAP[wx] || "") + '">' + escapeHtml(wx) + "</span>";
       ball.appendChild(meta);
       div.appendChild(ball);
       return div;
     }
 
-    for (let i = 0; i < 6 && i < codes.length; i++) {
-      const num = parseInt(codes[i], 10);
-      const colorClass = { red: "result-ball-red", green: "result-ball-green", blue: "result-ball-blue" }[colors[i]] || "result-ball-blue";
+    // meta 信息（生肖/五行）生成器
+    function metaFor(num) {
+      const zodiac = (numProps[num] && numProps[num].shengXiao) || "";
       const wx = (num >= 1 && num <= 49) ? (getFive(num, lotteryYear) || "?") : "?";
-      container.appendChild(createBall(num, colorClass, zodiacs[i], wx, i));
+      return { zodiac: zodiac, wx: wx };
     }
-    if (codes.length >= 7) {
-      const plus = document.createElement("div");
-      plus.className = "result-plus-sign";
-      plus.textContent = "+";
-      container.appendChild(plus);
-      const num = parseInt(codes[6], 10);
-      const colorClass = { red: "result-ball-red", green: "result-ball-green", blue: "result-ball-blue" }[colors[6]] || "result-ball-blue";
-      const wx = (num >= 1 && num <= 49) ? (getFive(num, lotteryYear) || "?") : "?";
-      container.appendChild(createBall(num, colorClass, zodiacs[6], wx, 6));
+
+    // 始终渲染 7 个球位（6 正码 + "+" + 1 特码）：
+    // 已开出 → 固定；下一个 → 待开滚动球；其余 → 占位
+    for (let i = 0; i < 7; i++) {
+      if (i === 6) {
+        const plus = document.createElement("div");
+        plus.className = "result-plus-sign";
+        plus.textContent = "+";
+        container.appendChild(plus);
+      }
+      if (i < drawnCount) {
+        // 已开出的号码：号码与波色固定，不再随机变化
+        const num = parseInt(codes[i], 10);
+        const m = metaFor(num);
+        container.appendChild(createBall(num, colors[i], m.zodiac, m.wx, i, false, false));
+      } else if (i === drawnCount && drawnCount < 7) {
+        // 待开的下一个号码球：随机初始化，滚动时波色与号码实时对应
+        const randNum = Math.floor(Math.random() * 49) + 1;
+        const m = metaFor(randNum);
+        container.appendChild(createBall(randNum, getBallColor(randNum), m.zodiac, m.wx, i, true, false));
+      } else {
+        // 更靠后的未开球位：暗淡占位显示
+        const ph = createBall(0, "blue", "", "?", i, false, true);
+        ph.querySelector(".result-ball").childNodes[0].textContent = "?";
+        container.appendChild(ph);
+      }
     }
     void container.offsetHeight;
 
-    // 两条路径都触发：新渲染后也调用摇奖滚动动画
+    // 触发滚动动画：已开出球定格，待开球持续随机滚动
     rollBallNumbers(ROLL_DURATION_MS);
   }
 
@@ -2886,7 +2911,7 @@ body {
         if (t.autoRefreshTimer) clearInterval(t.autoRefreshTimer);
         if (t.regularPollTimer) clearInterval(t.regularPollTimer);
       });
-      if (window.__DEBUG__) console.log("%c✅ 神码再现 v3.7.12 融合增强版已加载", "color:#00ffea;font-weight:bold");
+      if (window.__DEBUG__) console.log("%c✅ 神码再现 v3.7.11 融合增强版已加载", "color:#00ffea;font-weight:bold");
     } catch (e) { console.error("初始化失败:", e); }
     // 无论 try 块是否出错，启动画面必定执行
     initSplashScreen();
