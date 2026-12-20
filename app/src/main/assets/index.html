@@ -10,7 +10,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta http-equiv="Cache-Control" content="max-age=3600">
 <meta name="description" content="神码再现 · 杀码助手，支持频次分析、实时开奖、历史查询">
-<title>神码再现 v3.7.11 · 融合增强版</title>
+<title>神码再现 v3.7.12 · 融合增强版</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <!-- Tailwind Play CDN 为 JIT 编译器，动态生成CSS，无法使用固定SRI -->
 <script src="https://cdn.tailwindcss.com"></script>
@@ -1241,7 +1241,7 @@ body {
     </section>
 
     <section class="mt-4 border border-[#00ffea]/20 rounded-xl p-2">
-      <div class="flex justify-between items-center mb-4"><h2 class="text-lg font-bold bg-gradient-to-r from-[#00ffea] to-[#ff0055] bg-clip-text text-transparent">分析结果</h2><button type="button" id="copyResultBtn" aria-label="复制分析结果" class="bg-gradient-to-r from-[#00ff88]/80 to-emerald-600/80 text-black py-2 px-4 rounded-lg text-sm font-bold hover:shadow-[0_0_20px_rgba(0,255,136,0.6)] transition-all active:scale-95 flex items-center gap-2"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 16 16"><path d="M4 2v12h8v2H2V2h2zm10 0v12h2V2h-2zm-2 0H6v12h6V2z"/></svg>复制</button></div>
+      <div class="flex justify-between items-center mb-4 gap-2"><h2 class="text-lg font-bold bg-gradient-to-r from-[#00ffea] to-[#ff0055] bg-clip-text text-transparent shrink-0">分析结果</h2><div class="flex gap-2 min-w-0"><button type="button" id="copyResultBtn" aria-label="复制分析结果" class="bg-gradient-to-r from-[#00ff88]/80 to-emerald-600/80 text-black py-2 px-3 rounded-lg text-sm font-bold hover:shadow-[0_0_20px_rgba(0,255,136,0.6)] transition-all active:scale-95 flex items-center gap-1 shrink-0"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 16 16"><path d="M4 2v12h8v2H2V2h2zm10 0v12h2V2h-2zm-2 0H6v12h6V2z"/></svg>复制</button><button type="button" id="copyUnfilteredBtn" aria-label="复制未过滤号码" class="bg-gradient-to-r from-[#00ffea]/80 to-[#0066ff]/80 text-black py-2 px-3 rounded-lg text-sm font-bold hover:shadow-[0_0_20px_rgba(0,255,234,0.6)] transition-all active:scale-95 flex items-center gap-1 shrink-0"><svg class="w-4 h-4" fill="currentColor" viewBox="0 0 16 16"><path d="M4 2v12h8v2H2V2h2zm10 0v12h2V2h-2zm-2 0H6v12h6V2z"/></svg>复制号码</button></div></div>
       <div id="result" class="min-h-[200px]"><div class="flex flex-col items-center justify-center py-12 text-gray-500"><svg class="w-20 h-20 mb-4 opacity-50" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" stroke="#00ffea" stroke-width="2" fill="none" stroke-dasharray="5,5"/><path d="M30 50l15 15 25-30" stroke="#00ffea" stroke-width="3" fill="none" stroke-linecap="round"/></svg><p>输入号码启动分析</p></div></div>
     </section>
 
@@ -1516,7 +1516,7 @@ body {
   const DOM = {};
   function cacheDOM() {
     const ids = [
-      "numbers","result","charCount","numberWarn","exampleBtn","clearBtn","copyResultBtn",
+      "numbers","result","charCount","numberWarn","exampleBtn","clearBtn","copyResultBtn","copyUnfilteredBtn",
       "lotteryPeriod","lotteryTime","lastRefreshTime","lotteryBalls","refreshLotteryBtn",
       "drawer-overlay","drawer-container","drawer-title","drawer-content","drawer-close","toast"
     ];
@@ -1531,6 +1531,7 @@ body {
   // ========== 状态管理 ==========
   let state = {
     killNums: [],
+    killEnabled: true,
     selectedFilters: { shengxiao:[], haomatou:[], weishu:[], shuduan:[], bose:[], wuxing:[], bandanshuang:[], heshu:[] }
   };
   let subscribers = [], lastAnalysisResult = null, lastRawCount = null;
@@ -1562,7 +1563,7 @@ body {
 
   function saveState() {
     try {
-      safeSetItem(LS_KEY, JSON.stringify({ killNums: state.killNums, selectedFilters: state.selectedFilters, _t: Date.now() }));
+      safeSetItem(LS_KEY, JSON.stringify({ killNums: state.killNums, killEnabled: state.killEnabled, selectedFilters: state.selectedFilters, _t: Date.now() }));
     } catch (e) {}
   }
   function loadState() {
@@ -1573,6 +1574,7 @@ body {
       if (!parsed || typeof parsed !== "object") return;
       if (parsed._t && (Date.now() - parsed._t > 7 * 86400000)) { localStorage.removeItem(LS_KEY); return; }
       if (Array.isArray(parsed.killNums)) state.killNums = parsed.killNums.filter(n => Number.isInteger(n) && n >= 1 && n <= 49);
+      if (typeof parsed.killEnabled === "boolean") state.killEnabled = parsed.killEnabled;
       if (parsed.selectedFilters && typeof parsed.selectedFilters === "object") {
         Object.keys(state.selectedFilters).forEach(k => {
           const val = parsed.selectedFilters[k];
@@ -1806,7 +1808,7 @@ body {
             DOM.numberWarn.classList.add("hidden");
           }
         }
-        const res = computeAnalysisMainThread(input, state.killNums, getFilterSet());
+        const res = computeAnalysisMainThread(input, state.killEnabled !== false ? state.killNums : [], getFilterSet());
         lastRawCount = res.rawCount;
         renderResult(res.adjustedCount, res.adjustedTotal, res.unique, res.hitCounts, res.rawCount);
       } catch (err) { console.error("runAnalysis error:", err); }
@@ -1965,7 +1967,7 @@ body {
       for (let n = 1; n <= 49; n++) { if (adjustedCount[n] > 0 && hitCounts[n] === 0) unhitNumbers.push(n); }
       const isUniqueUnhit = (unhitNumbers.length === 1);
       const uniqueUnhitNum = isUniqueUnhit ? unhitNumbers[0] : null;
-      const killSet = new Set(state.killNums);
+      const killSet = new Set(state.killEnabled !== false ? state.killNums : []);
       const sortedFreqMap = new Map();
 
       // 使用 DocumentFragment 减少重绘
@@ -2114,7 +2116,7 @@ body {
         }
       } else { lastUniqueNum = null; }
 
-      lastAnalysisResult = { sortedFreqMap, adjustedTotal, unique, avg };
+      lastAnalysisResult = { sortedFreqMap, adjustedTotal, unique, avg, hitCounts };
     } catch (err) {
       console.error("renderResult error:", err);
       if (DOM.result) DOM.result.innerHTML = '<div class="text-center py-8 text-red-400">渲染出错，请检查控制台</div>';
@@ -2134,16 +2136,18 @@ body {
     return COLOR_CLASS_MAP[color] || "ball-blue";
   }
 
-  function initResultDelegation() {
-    const resultEl = DOM.result;
-    if (!resultEl) return;
-    resultEl.addEventListener("click", e => {
-      const btn = e.target.closest("[data-num]");
-      if (!btn || btn.dataset.num === "") return;
-      const num = Number(btn.dataset.num);
-      if (!Number.isNaN(num)) copyNumber(num);
-    });
-  }
+  // 点击复制功能已禁用 — 如需恢复，取消下方注释即可
+  // function initResultDelegation() {
+  //   const resultEl = DOM.result;
+  //   if (!resultEl) return;
+  //   resultEl.addEventListener("click", e => {
+  //     const btn = e.target.closest("[data-num]");
+  //     if (!btn || btn.dataset.num === "") return;
+  //     const num = Number(btn.dataset.num);
+  //     if (!Number.isNaN(num)) copyNumber(num);
+  //   });
+  // }
+  function initResultDelegation() {}
 
   // ========== 开奖相关变量 ==========
   let lastLotteryPeriod = "", isCurrentDrawComplete = false, isFetchingLottery = false;
@@ -2549,7 +2553,10 @@ body {
   const DrawerSystem = {
     current: null,
     templates: {
-      shama: () => `<textarea id="kill-input" rows="3" class="dinput">${state.killNums.join(" ")}</textarea>`,
+      shama: () => {
+        const en = state.killEnabled !== false;
+        return '<div class="dflex-between dmb-3"><span class="dtext-sm dtext-gray">杀码过滤</span><div class="dflex" style="gap:8px;margin-bottom:0;"><button type="button" id="kill-toggle-on" class="dbtn dbtn-sm" style="padding:6px 16px;' + (en ? ' background:linear-gradient(135deg, rgba(0,255,234,0.9) 0%, rgba(0,102,255,0.9) 100%); color:#000; border-color:transparent; box-shadow:0 0 10px rgba(0,255,234,0.4);' : '') + 'width:auto;">启用</button><button type="button" id="kill-toggle-off" class="dbtn dbtn-sm" style="padding:6px 16px;' + (!en ? ' background:linear-gradient(135deg, rgba(255,0,85,0.9) 0%, rgba(153,0,0,0.9) 100%); color:#000; border-color:transparent; box-shadow:0 0 10px rgba(255,0,85,0.4);' : '') + 'width:auto;">关闭</button></div></div><textarea id="kill-input" rows="3" class="dinput"' + (en ? '' : ' style="opacity:0.5;"') + '>' + state.killNums.join(" ") + '</textarea>';
+      },
       shengxiao: () => {
         const sxs = ["鼠","牛","虎","兔","龍","蛇","馬","羊","猴","雞","狗","豬"];
         const sel = state.selectedFilters.shengxiao;
@@ -2675,6 +2682,26 @@ body {
         }
       });
       content.addEventListener("click", e => {
+        const killOn = e.target.closest("#kill-toggle-on");
+        const killOff = e.target.closest("#kill-toggle-off");
+        if (killOn || killOff) {
+          const newVal = !!killOn;
+          if (state.killEnabled !== newVal) {
+            state.killEnabled = newVal;
+            notify();
+            showToast(newVal ? "✅ 杀码过滤已启用" : "⛔ 杀码过滤已关闭");
+          }
+          const onBtn = content.querySelector("#kill-toggle-on");
+          const offBtn = content.querySelector("#kill-toggle-off");
+          const ta = content.querySelector("#kill-input");
+          const activeBg = 'background:linear-gradient(135deg, rgba(0,255,234,0.9) 0%, rgba(0,102,255,0.9) 100%); color:#000; border-color:transparent; box-shadow:0 0 10px rgba(0,255,234,0.4); width:auto; padding:6px 16px;';
+          const inactiveBg = 'width:auto; padding:6px 16px;';
+          const offBg = 'background:linear-gradient(135deg, rgba(255,0,85,0.9) 0%, rgba(153,0,0,0.9) 100%); color:#000; border-color:transparent; box-shadow:0 0 10px rgba(255,0,85,0.4); width:auto; padding:6px 16px;';
+          if (onBtn) onBtn.style.cssText = newVal ? activeBg : inactiveBg;
+          if (offBtn) offBtn.style.cssText = !newVal ? offBg : inactiveBg;
+          if (ta) ta.style.opacity = newVal ? "1" : "0.5";
+          return;
+        }
         if (e.target.closest("#history-prev")) { if (currentHistoryPage > 1) { currentHistoryPage--; renderHistoryPage(); } }
         else if (e.target.closest("#history-next")) { ensureHistorySorted(); if (currentHistoryPage < Math.ceil(currentHistorySorted.length / HISTORY_PAGE_SIZE)) { currentHistoryPage++; renderHistoryPage(); } }
       });
@@ -2699,6 +2726,20 @@ body {
       return;
     }
     fallbackCopy(text.trim());
+  }
+  function copyUnfilteredNumbers() {
+    if (!lastAnalysisResult || !lastAnalysisResult.sortedFreqMap) { showToast("暂无分析结果"); return; }
+    const hc = lastAnalysisResult.hitCounts || [];
+    let allNums = [];
+    lastAnalysisResult.sortedFreqMap.forEach((nums, f) => {
+      for (let i = 0; i < nums.length; i++) {
+        const n = nums[i];
+        if (!hc[n]) allNums.push(n);
+      }
+    });
+    if (allNums.length === 0) { showToast("暂无未过滤号码"); return; }
+    const text = allNums.map(n => String(n).padStart(2, "0")).join(" ");
+    fallbackCopy(text);
   }
   function copyNumber(n) { fallbackCopy(String(n).padStart(2, "0")); }
   function fallbackCopy(text) {
@@ -2889,6 +2930,7 @@ body {
       if (DOM.exampleBtn) DOM.exampleBtn.addEventListener("click", function() { DOM.numbers.value = "龍蛇馬 12 25 36 8 17 29 41 5 19 33 47"; runAnalysis(); saveInputCache(); });
       if (DOM.clearBtn) DOM.clearBtn.addEventListener("click", function() { DOM.numbers.value = ""; runAnalysis(); saveInputCache(); showToast("已清空输入"); });
       if (DOM.copyResultBtn) DOM.copyResultBtn.addEventListener("click", copyResult);
+      if (DOM.copyUnfilteredBtn) DOM.copyUnfilteredBtn.addEventListener("click", copyUnfilteredNumbers);
       if (DOM.numbers) DOM.numbers.addEventListener("input", function() { runAnalysis(); saveInputCache(); });
       if (DOM.refreshLotteryBtn) DOM.refreshLotteryBtn.addEventListener("click", function() { fetchLottery(); });
       const navBtns = document.querySelectorAll(".nav-item");
